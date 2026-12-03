@@ -1,0 +1,369 @@
+isli_version: "2.0"
+id: "pos-wan-admin-skill"
+name: "POS.wan.ma Admin Skill"
+description: "SaaS Admin skill for pos.wan.ma: manage stores (companies), currencies, stocks/warehouses, users, platform diagnostics, audit logs, and reports."
+version: "1.0.0"
+author: "pos.wan.ma"
+category: "workspace"
+
+runtime:
+  port: 8000
+  build:
+    context: "."
+    dockerfile: "Dockerfile"
+
+auth:
+  type: "internal_jwt"
+
+config:
+  - key: POS_API_BASE_URL
+    label: "POS Backend API URL"
+    description: "Base URL of the pos.wan.ma v1 API"
+    default: "https://pos.wan.ma/api/v1"
+    required: true
+    secret: false
+  - key: POS_ADMIN_USERNAME
+    label: "SaaS Admin Username"
+    description: "Admin username used to authenticate with pos.wan.ma"
+    required: true
+    secret: false
+  - key: POS_ADMIN_PASSWORD
+    label: "SaaS Admin Password"
+    description: "Admin password used to authenticate with pos.wan.ma"
+    required: true
+    secret: true
+  - key: JWT_ALGORITHM
+    label: "JWT Algorithm"
+    description: "Algorithm used to verify ISLI X-Internal-Auth JWTs"
+    default: "HS256"
+    required: false
+    secret: false
+  - key: BACKEND_TIMEOUT
+    label: "Backend Timeout (seconds)"
+    description: "HTTP request timeout when calling the pos.wan.ma backend"
+    default: "30"
+    required: false
+    secret: false
+
+tools:
+  # ── Stores / Companies (SaaS Admin) ────────────────────────────────────────
+  - name: "list_stores"
+    description: "List all stores (companies) on the pos.wan.ma platform."
+    endpoint: "list-stores"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        status:
+          type: string
+          description: "Optional client-side filter by store status (e.g. active, suspended)."
+
+  - name: "get_store"
+    description: "Get full details for a single store (company) by its UUID."
+    endpoint: "get-store"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        company_id:
+          type: string
+          description: "Store/company UUID."
+        include_stats:
+          type: boolean
+          description: "If true, also fetch user/stock/sales/returns counts."
+      required: ["company_id"]
+
+  - name: "get_store_stats"
+    description: "Get user, stock, sales, and returns counts for a specific store."
+    endpoint: "get-store-stats"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        company_id:
+          type: string
+          description: "Store/company UUID."
+      required: ["company_id"]
+
+  - name: "create_store"
+    description: "Create a new store (company) on pos.wan.ma, optionally provisioning its Owner user."
+    endpoint: "create-store"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        name: { type: string, description: "Store name." }
+        address: { type: string, description: "Physical address (optional)." }
+        phone: { type: string, description: "Phone number (optional)." }
+        email: { type: string, description: "Contact email (optional)." }
+        description: { type: string, description: "Store description (optional)." }
+        currency: { type: string, description: "Default currency code, e.g. MAD or USD (optional)." }
+        vat_rate: { type: number, description: "VAT rate as decimal, e.g. 0.2 (optional)." }
+        prices_include_vat: { type: boolean, description: "Whether prices include VAT (optional)." }
+        tax_enabled: { type: boolean, description: "Whether tax is enabled (optional)." }
+        returns_enabled: { type: boolean, description: "Whether returns are enabled (optional)." }
+        owner_username: { type: string, description: "Optional username to create an Owner account for the store." }
+        owner_password: { type: string, description: "Password for the optional Owner account." }
+        owner_name: { type: string, description: "Display name for the optional Owner account." }
+      required: ["name"]
+
+  - name: "update_store"
+    description: "Update an existing store's profile, tax, currency, or receipt/invoice settings."
+    endpoint: "update-store"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        company_id: { type: string, description: "Store/company UUID." }
+        name: { type: string, description: "Store name." }
+        address: { type: string, description: "Physical address." }
+        phone: { type: string, description: "Phone number." }
+        email: { type: string, description: "Contact email." }
+        description: { type: string, description: "Store description." }
+        currency: { type: string, description: "Currency code (e.g. MAD, USD)." }
+        vat_rate: { type: number, description: "VAT rate as decimal." }
+        prices_include_vat: { type: boolean, description: "Whether prices include VAT." }
+        tax_enabled: { type: boolean, description: "Whether tax is enabled." }
+        tax_can_be_disabled_by_purchase: { type: boolean, description: "Whether tax can be disabled per purchase." }
+        returns_enabled: { type: boolean, description: "Whether returns are enabled." }
+        receipt_footer: { type: string, description: "Custom receipt footer text." }
+        receipt_number_format: { type: string, description: "Receipt numbering format." }
+        invoice_number_format: { type: string, description: "Invoice numbering format." }
+      required: ["company_id"]
+
+  - name: "suspend_store"
+    description: "Suspend an active store (company) with an optional reason."
+    endpoint: "suspend-store"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        company_id: { type: string, description: "Store/company UUID." }
+        reason: { type: string, description: "Optional suspension reason." }
+      required: ["company_id"]
+
+  - name: "restore_store"
+    description: "Restore a previously suspended store (company) back to active status."
+    endpoint: "restore-store"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        company_id: { type: string, description: "Store/company UUID." }
+      required: ["company_id"]
+
+  - name: "get_platform_diagnostics"
+    description: "Get platform-wide SaaS Admin diagnostics (total/active/suspended companies, users, sales, returns)."
+    endpoint: "get-platform-diagnostics"
+    method: "POST"
+    parameters:
+      type: object
+      properties: {}
+
+  # ── Currencies (SaaS Admin) ────────────────────────────────────────────────
+  - name: "list_currencies"
+    description: "List all configured currencies on pos.wan.ma."
+    endpoint: "list-currencies"
+    method: "POST"
+    parameters:
+      type: object
+      properties: {}
+
+  - name: "create_currency"
+    description: "Create a new currency (e.g., MAD, USD, EUR)."
+    endpoint: "create-currency"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        code: { type: string, description: "ISO currency code (will be uppercased, e.g. MAD)." }
+        symbol: { type: string, description: "Display symbol (e.g. DH, $, €)." }
+        name: { type: string, description: "Human-readable currency name (e.g. Moroccan Dirham)." }
+        is_default: { type: boolean, description: "Whether this is the default platform currency." }
+      required: ["code", "symbol", "name"]
+
+  - name: "update_currency"
+    description: "Update an existing currency's code, symbol, name, or default flag."
+    endpoint: "update-currency"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        currency_id: { type: string, description: "Currency UUID." }
+        code: { type: string, description: "ISO currency code." }
+        symbol: { type: string, description: "Currency symbol." }
+        name: { type: string, description: "Currency name." }
+        is_default: { type: boolean, description: "Whether this is the default currency." }
+      required: ["currency_id"]
+
+  # ── Stocks / Warehouses ────────────────────────────────────────────────────
+  - name: "list_stocks"
+    description: "List stocks/warehouses, optionally filtered by company_id."
+    endpoint: "list-stocks"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        company_id: { type: string, description: "Optional store/company UUID filter." }
+
+  - name: "create_stock"
+    description: "Create a new stock/warehouse."
+    endpoint: "create-stock"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        name: { type: string, description: "Stock/warehouse name." }
+        description: { type: string, description: "Optional description." }
+      required: ["name"]
+
+  - name: "update_stock"
+    description: "Update an existing stock/warehouse."
+    endpoint: "update-stock"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        stock_id: { type: string, description: "Stock UUID." }
+        name: { type: string, description: "Updated stock name." }
+        description: { type: string, description: "Updated description." }
+      required: ["stock_id"]
+
+  - name: "get_stock_on_hand"
+    description: "Get current on-hand variant quantities for a specific stock/warehouse."
+    endpoint: "get-stock-on-hand"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        stock_id: { type: string, description: "Stock UUID." }
+      required: ["stock_id"]
+
+  # ── Users ──────────────────────────────────────────────────────────────────
+  - name: "list_users"
+    description: "List users, optionally filtered by company_id."
+    endpoint: "list-users"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        company_id: { type: string, description: "Optional store/company UUID filter." }
+
+  - name: "create_user"
+    description: "Create a new user (e.g. Owner, Manager, Cashier) with optional store and stock assignments."
+    endpoint: "create-user"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        username: { type: string, description: "Login username." }
+        password: { type: string, description: "Account password." }
+        name: { type: string, description: "Display name (defaults to username if omitted)." }
+        role: { type: string, description: "Role name (e.g. Owner, Manager, Cashier, SaaS Admin)." }
+        company_id: { type: string, description: "Store/company UUID (optional)." }
+        default_stock_id: { type: string, description: "Default stock UUID (optional)." }
+        assigned_stocks:
+          type: array
+          items: { type: string }
+          description: "List of assigned stock UUIDs (optional)."
+      required: ["username", "password", "role"]
+
+  - name: "update_user"
+    description: "Update an existing user's name, role, status, or password."
+    endpoint: "update-user"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        user_id: { type: string, description: "User UUID." }
+        name: { type: string, description: "Display name." }
+        role: { type: string, description: "Role name." }
+        status: { type: string, description: "Account status (e.g. active, disabled)." }
+        password: { type: string, description: "New password (optional)." }
+      required: ["user_id"]
+
+  - name: "disable_user"
+    description: "Disable a user account (sets status to disabled)."
+    endpoint: "disable-user"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        user_id: { type: string, description: "User UUID." }
+      required: ["user_id"]
+
+  - name: "assign_user_stocks"
+    description: "Assign accessible stocks and default stock for a user."
+    endpoint: "assign-user-stocks"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        user_id: { type: string, description: "User UUID." }
+        assigned_stocks:
+          type: array
+          items: { type: string }
+          description: "List of stock UUIDs assigned to the user."
+        default_stock_id: { type: string, description: "Default stock UUID (optional)." }
+      required: ["user_id", "assigned_stocks"]
+
+  # ── Audit Logs & Reports ───────────────────────────────────────────────────
+  - name: "list_audit_logs"
+    description: "List platform audit logs, optionally filtered by event_type and limit."
+    endpoint: "list-audit-logs"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        event_type: { type: string, description: "Optional event type filter." }
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 500
+          description: "Maximum number of audit log entries to return (default 100)."
+
+  - name: "get_net_sales_report"
+    description: "Get net sales report, optionally filtered by stock_id."
+    endpoint: "get-net-sales-report"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        stock_id: { type: string, description: "Optional stock UUID filter." }
+
+  - name: "get_payments_report"
+    description: "Get payments breakdown report by payment method."
+    endpoint: "get-payments-report"
+    method: "POST"
+    parameters:
+      type: object
+      properties: {}
+
+  - name: "get_top_products_report"
+    description: "Get top-selling products report."
+    endpoint: "get-top-products-report"
+    method: "POST"
+    parameters:
+      type: object
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: "Maximum number of products to return (default 20)."
+
+  - name: "get_stock_on_hand_report"
+    description: "Get stock-on-hand report across stocks."
+    endpoint: "get-stock-on-hand-report"
+    method: "POST"
+    parameters:
+      type: object
+      properties: {}
+
+  - name: "get_negative_stock_report"
+    description: "Get negative stock alerts report."
+    endpoint: "get-negative-stock-report"
+    method: "POST"
+    parameters:
+      type: object
+      properties: {}
